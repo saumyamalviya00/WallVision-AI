@@ -1,0 +1,1079 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>WallVision — AI Wallpaper Visualizer</title>
+  <meta name="description" content="Upload your room photo and wallpaper pattern. Our AI agent applies the wallpaper to your room walls and evaluates the result for realism and quality." />
+  <link rel="preconnect" href="https://fonts.googleapis.com" />
+  <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
+  <link href="https://fonts.googleapis.com/css2?family=Inter:wght@300;400;500;600;700;800&display=swap" rel="stylesheet" />
+  <style>
+    /* ── Reset & Base ─────────────────────────────────────────────────────── */
+    *, *::before, *::after { box-sizing: border-box; margin: 0; padding: 0; }
+
+    :root {
+      --bg-base:       #0a0c14;
+      --bg-surface:    #111422;
+      --bg-card:       #161a2e;
+      --bg-card-hover: #1c2138;
+      --border:        rgba(255,255,255,0.08);
+      --border-accent: rgba(99,102,241,0.4);
+      --text-primary:  #f0f2ff;
+      --text-secondary:#94a3c8;
+      --text-muted:    #5a6787;
+      --accent:        #6366f1;
+      --accent-2:      #8b5cf6;
+      --accent-3:      #06b6d4;
+      --success:       #10b981;
+      --warning:       #f59e0b;
+      --danger:        #ef4444;
+      --radius-sm:     8px;
+      --radius:        14px;
+      --radius-lg:     20px;
+      --shadow-card:   0 4px 24px rgba(0,0,0,0.4);
+      --shadow-glow:   0 0 40px rgba(99,102,241,0.15);
+    }
+
+    html { scroll-behavior: smooth; }
+
+    body {
+      font-family: 'Inter', -apple-system, sans-serif;
+      background: var(--bg-base);
+      color: var(--text-primary);
+      min-height: 100vh;
+      line-height: 1.6;
+      overflow-x: hidden;
+    }
+
+    /* ── Background mesh ─────────────────────────────────────────────────── */
+    body::before {
+      content: '';
+      position: fixed;
+      inset: 0;
+      background:
+        radial-gradient(ellipse 80% 50% at 20% 10%, rgba(99,102,241,0.12) 0%, transparent 60%),
+        radial-gradient(ellipse 60% 40% at 80% 80%, rgba(139,92,246,0.10) 0%, transparent 60%),
+        radial-gradient(ellipse 40% 60% at 60% 30%, rgba(6,182,212,0.06) 0%, transparent 50%);
+      pointer-events: none;
+      z-index: 0;
+    }
+
+    /* ── Layout ──────────────────────────────────────────────────────────── */
+    .page { position: relative; z-index: 1; max-width: 1200px; margin: 0 auto; padding: 0 24px 80px; }
+
+    /* ── Header ──────────────────────────────────────────────────────────── */
+    header {
+      padding: 40px 0 48px;
+      text-align: center;
+    }
+
+    .logo {
+      display: inline-flex;
+      align-items: center;
+      gap: 12px;
+      margin-bottom: 20px;
+    }
+
+    .logo-icon {
+      width: 48px; height: 48px;
+      background: linear-gradient(135deg, var(--accent), var(--accent-2));
+      border-radius: 14px;
+      display: flex; align-items: center; justify-content: center;
+      font-size: 24px;
+      box-shadow: 0 0 24px rgba(99,102,241,0.4);
+    }
+
+    .logo-text {
+      font-size: 28px;
+      font-weight: 800;
+      background: linear-gradient(135deg, #f0f2ff 30%, var(--accent-2));
+      -webkit-background-clip: text;
+      -webkit-text-fill-color: transparent;
+      background-clip: text;
+      letter-spacing: -0.5px;
+    }
+
+    header p {
+      color: var(--text-secondary);
+      font-size: 16px;
+      max-width: 480px;
+      margin: 0 auto;
+    }
+
+    /* ── Section label ───────────────────────────────────────────────────── */
+    .section-label {
+      font-size: 11px;
+      font-weight: 700;
+      letter-spacing: 2px;
+      text-transform: uppercase;
+      color: var(--accent);
+      margin-bottom: 10px;
+    }
+
+    /* ── Upload Grid ─────────────────────────────────────────────────────── */
+    .upload-grid {
+      display: grid;
+      grid-template-columns: 1fr 1fr;
+      gap: 20px;
+      margin-bottom: 24px;
+    }
+
+    @media (max-width: 640px) {
+      .upload-grid { grid-template-columns: 1fr; }
+    }
+
+    .upload-card {
+      background: var(--bg-card);
+      border: 1.5px dashed var(--border);
+      border-radius: var(--radius-lg);
+      padding: 32px 24px;
+      text-align: center;
+      cursor: pointer;
+      transition: all 0.25s ease;
+      position: relative;
+      overflow: hidden;
+    }
+
+    .upload-card::before {
+      content: '';
+      position: absolute;
+      inset: 0;
+      background: linear-gradient(135deg, rgba(99,102,241,0.05), transparent);
+      opacity: 0;
+      transition: opacity 0.3s;
+    }
+
+    .upload-card:hover { border-color: var(--accent); background: var(--bg-card-hover); }
+    .upload-card:hover::before { opacity: 1; }
+    .upload-card.drag-over { border-color: var(--accent); background: rgba(99,102,241,0.1); transform: scale(1.01); }
+    .upload-card.has-image { border-style: solid; border-color: var(--border-accent); }
+
+    .upload-icon {
+      width: 56px; height: 56px;
+      margin: 0 auto 16px;
+      background: linear-gradient(135deg, rgba(99,102,241,0.2), rgba(139,92,246,0.2));
+      border-radius: 16px;
+      display: flex; align-items: center; justify-content: center;
+      font-size: 26px;
+      transition: transform 0.3s;
+    }
+
+    .upload-card:hover .upload-icon { transform: scale(1.1) rotate(5deg); }
+
+    .upload-title {
+      font-size: 15px;
+      font-weight: 600;
+      color: var(--text-primary);
+      margin-bottom: 6px;
+    }
+
+    .upload-subtitle {
+      font-size: 13px;
+      color: var(--text-muted);
+    }
+
+    .upload-preview {
+      position: relative;
+      margin-top: 16px;
+      border-radius: var(--radius);
+      overflow: hidden;
+      display: none;
+    }
+
+    .upload-card.has-image .upload-preview { display: block; }
+    .upload-card.has-image .upload-placeholder { display: none; }
+
+    .upload-preview img {
+      width: 100%;
+      height: 200px;
+      object-fit: cover;
+      border-radius: var(--radius);
+      display: block;
+    }
+
+    .preview-overlay {
+      position: absolute;
+      inset: 0;
+      background: rgba(0,0,0,0.55);
+      display: flex;
+      align-items: center;
+      justify-content: center;
+      opacity: 0;
+      transition: opacity 0.2s;
+      border-radius: var(--radius);
+    }
+
+    .upload-preview:hover .preview-overlay { opacity: 1; }
+
+    .preview-overlay span {
+      font-size: 13px;
+      font-weight: 600;
+      color: #fff;
+      background: rgba(99,102,241,0.9);
+      padding: 8px 16px;
+      border-radius: 20px;
+    }
+
+    input[type="file"] { display: none; }
+
+    /* ── Options bar ─────────────────────────────────────────────────────── */
+    .options-bar {
+      display: flex;
+      align-items: center;
+      gap: 16px;
+      background: var(--bg-card);
+      border: 1px solid var(--border);
+      border-radius: var(--radius);
+      padding: 16px 20px;
+      margin-bottom: 20px;
+      flex-wrap: wrap;
+    }
+
+    .option-group {
+      display: flex;
+      align-items: center;
+      gap: 10px;
+      flex: 1;
+      min-width: 200px;
+    }
+
+    .option-group label {
+      font-size: 13px;
+      font-weight: 500;
+      color: var(--text-secondary);
+      white-space: nowrap;
+    }
+
+    .option-group select,
+    .option-group input[type="range"] {
+      flex: 1;
+    }
+
+    select {
+      background: var(--bg-base);
+      border: 1px solid var(--border);
+      border-radius: var(--radius-sm);
+      color: var(--text-primary);
+      padding: 8px 12px;
+      font-size: 13px;
+      font-family: inherit;
+      cursor: pointer;
+      outline: none;
+      transition: border-color 0.2s;
+    }
+
+    select:focus { border-color: var(--accent); }
+
+    input[type="range"] {
+      -webkit-appearance: none;
+      appearance: none;
+      height: 4px;
+      background: var(--border);
+      border-radius: 2px;
+      cursor: pointer;
+    }
+
+    input[type="range"]::-webkit-slider-thumb {
+      -webkit-appearance: none;
+      width: 16px; height: 16px;
+      border-radius: 50%;
+      background: var(--accent);
+      cursor: pointer;
+      box-shadow: 0 0 8px rgba(99,102,241,0.5);
+    }
+
+    .range-value {
+      font-size: 13px;
+      font-weight: 600;
+      color: var(--accent);
+      min-width: 20px;
+      text-align: center;
+    }
+
+    /* ── Generate button ─────────────────────────────────────────────────── */
+    .btn-generate {
+      width: 100%;
+      padding: 18px;
+      background: linear-gradient(135deg, var(--accent), var(--accent-2));
+      border: none;
+      border-radius: var(--radius);
+      color: #fff;
+      font-size: 16px;
+      font-weight: 700;
+      font-family: inherit;
+      cursor: pointer;
+      transition: all 0.25s ease;
+      position: relative;
+      overflow: hidden;
+      letter-spacing: 0.3px;
+      box-shadow: 0 4px 20px rgba(99,102,241,0.35);
+      margin-bottom: 32px;
+    }
+
+    .btn-generate::before {
+      content: '';
+      position: absolute;
+      inset: 0;
+      background: linear-gradient(135deg, rgba(255,255,255,0.15), transparent);
+      opacity: 0;
+      transition: opacity 0.2s;
+    }
+
+    .btn-generate:hover:not(:disabled) { transform: translateY(-2px); box-shadow: 0 8px 30px rgba(99,102,241,0.5); }
+    .btn-generate:hover:not(:disabled)::before { opacity: 1; }
+    .btn-generate:active:not(:disabled) { transform: translateY(0); }
+    .btn-generate:disabled { opacity: 0.6; cursor: not-allowed; transform: none; }
+
+    .btn-inner { display: flex; align-items: center; justify-content: center; gap: 10px; }
+
+    /* ── Spinner ─────────────────────────────────────────────────────────── */
+    .spinner {
+      width: 20px; height: 20px;
+      border: 2.5px solid rgba(255,255,255,0.3);
+      border-top-color: #fff;
+      border-radius: 50%;
+      animation: spin 0.8s linear infinite;
+      display: none;
+    }
+
+    @keyframes spin { to { transform: rotate(360deg); } }
+
+    /* ── Progress ────────────────────────────────────────────────────────── */
+    .progress-section {
+      display: none;
+      background: var(--bg-card);
+      border: 1px solid var(--border);
+      border-radius: var(--radius);
+      padding: 24px;
+      margin-bottom: 32px;
+    }
+
+    .progress-section.visible { display: block; }
+
+    .progress-header {
+      display: flex;
+      align-items: center;
+      gap: 12px;
+      margin-bottom: 16px;
+    }
+
+    .progress-dot {
+      width: 10px; height: 10px;
+      border-radius: 50%;
+      background: var(--accent);
+      animation: pulse 1.5s ease-in-out infinite;
+    }
+
+    @keyframes pulse {
+      0%, 100% { opacity: 1; transform: scale(1); }
+      50% { opacity: 0.5; transform: scale(0.8); }
+    }
+
+    .progress-title {
+      font-size: 14px;
+      font-weight: 600;
+      color: var(--text-primary);
+    }
+
+    .progress-subtitle {
+      font-size: 13px;
+      color: var(--text-muted);
+    }
+
+    .progress-steps {
+      display: flex;
+      gap: 8px;
+      margin-top: 16px;
+    }
+
+    .progress-step {
+      flex: 1;
+      height: 4px;
+      border-radius: 2px;
+      background: var(--border);
+      transition: background 0.5s ease;
+    }
+
+    .progress-step.active { background: var(--accent); }
+    .progress-step.done { background: var(--success); }
+
+    /* ── Results ─────────────────────────────────────────────────────────── */
+    .results-section { display: none; }
+    .results-section.visible { display: block; animation: fadeInUp 0.5s ease; }
+
+    @keyframes fadeInUp {
+      from { opacity: 0; transform: translateY(20px); }
+      to   { opacity: 1; transform: translateY(0); }
+    }
+
+    .results-title {
+      font-size: 22px;
+      font-weight: 700;
+      margin-bottom: 20px;
+      display: flex;
+      align-items: center;
+      gap: 10px;
+    }
+
+    .results-title .badge {
+      font-size: 12px;
+      font-weight: 600;
+      padding: 4px 10px;
+      border-radius: 20px;
+      background: rgba(16,185,129,0.15);
+      color: var(--success);
+      border: 1px solid rgba(16,185,129,0.3);
+    }
+
+    /* ── Comparison grid ─────────────────────────────────────────────────── */
+    .comparison-grid {
+      display: grid;
+      grid-template-columns: 1fr 1fr;
+      gap: 16px;
+      margin-bottom: 20px;
+    }
+
+    @media (max-width: 640px) {
+      .comparison-grid { grid-template-columns: 1fr; }
+    }
+
+    .compare-card {
+      background: var(--bg-card);
+      border: 1px solid var(--border);
+      border-radius: var(--radius-lg);
+      overflow: hidden;
+      transition: transform 0.2s;
+    }
+
+    .compare-card:hover { transform: scale(1.01); }
+
+    .compare-label {
+      padding: 12px 16px;
+      font-size: 12px;
+      font-weight: 700;
+      letter-spacing: 1.5px;
+      text-transform: uppercase;
+      color: var(--text-secondary);
+      border-bottom: 1px solid var(--border);
+      display: flex;
+      align-items: center;
+      gap: 8px;
+    }
+
+    .compare-label .dot {
+      width: 8px; height: 8px;
+      border-radius: 50%;
+    }
+
+    .compare-label .dot.original { background: var(--text-muted); }
+    .compare-label .dot.result { background: var(--success); }
+
+    .compare-image {
+      width: 100%;
+      display: block;
+      max-height: 420px;
+      object-fit: contain;
+      background: #0d1020;
+    }
+
+    /* ── Analysis card ───────────────────────────────────────────────────── */
+    .analysis-card {
+      background: var(--bg-card);
+      border: 1px solid var(--border);
+      border-radius: var(--radius-lg);
+      padding: 28px;
+      box-shadow: var(--shadow-card);
+    }
+
+    .analysis-header {
+      display: flex;
+      align-items: center;
+      justify-content: space-between;
+      margin-bottom: 24px;
+      flex-wrap: wrap;
+      gap: 16px;
+    }
+
+    .analysis-title-group .title {
+      font-size: 17px;
+      font-weight: 700;
+      margin-bottom: 4px;
+    }
+
+    .analysis-title-group .subtitle {
+      font-size: 13px;
+      color: var(--text-muted);
+    }
+
+    /* Score gauge */
+    .score-gauge {
+      text-align: center;
+    }
+
+    .gauge-ring {
+      position: relative;
+      width: 88px; height: 88px;
+      margin: 0 auto 8px;
+    }
+
+    .gauge-ring svg {
+      transform: rotate(-90deg);
+    }
+
+    .gauge-bg { fill: none; stroke: var(--border); stroke-width: 7; }
+    .gauge-fill {
+      fill: none;
+      stroke-width: 7;
+      stroke-linecap: round;
+      stroke-dasharray: 226;
+      stroke-dashoffset: 226;
+      transition: stroke-dashoffset 1.2s cubic-bezier(0.34, 1.56, 0.64, 1);
+    }
+
+    .gauge-center {
+      position: absolute;
+      inset: 0;
+      display: flex;
+      flex-direction: column;
+      align-items: center;
+      justify-content: center;
+    }
+
+    .gauge-score {
+      font-size: 22px;
+      font-weight: 800;
+      line-height: 1;
+    }
+
+    .gauge-max {
+      font-size: 10px;
+      color: var(--text-muted);
+      margin-top: 2px;
+    }
+
+    .score-label {
+      font-size: 11px;
+      font-weight: 700;
+      letter-spacing: 1px;
+      text-transform: uppercase;
+    }
+
+    /* Meta pills */
+    .meta-pills {
+      display: flex;
+      gap: 8px;
+      flex-wrap: wrap;
+      margin-bottom: 20px;
+    }
+
+    .pill {
+      display: inline-flex;
+      align-items: center;
+      gap: 6px;
+      padding: 6px 12px;
+      border-radius: 20px;
+      font-size: 12px;
+      font-weight: 600;
+      border: 1px solid;
+    }
+
+    .pill.provider {
+      background: rgba(99,102,241,0.1);
+      color: var(--accent);
+      border-color: rgba(99,102,241,0.3);
+    }
+
+    .pill.iterations {
+      background: rgba(6,182,212,0.1);
+      color: var(--accent-3);
+      border-color: rgba(6,182,212,0.3);
+    }
+
+    /* Feedback */
+    .feedback-label {
+      font-size: 12px;
+      font-weight: 700;
+      letter-spacing: 1.5px;
+      text-transform: uppercase;
+      color: var(--text-muted);
+      margin-bottom: 10px;
+    }
+
+    .feedback-text {
+      font-size: 14px;
+      line-height: 1.7;
+      color: var(--text-secondary);
+      background: var(--bg-base);
+      border: 1px solid var(--border);
+      border-radius: var(--radius);
+      padding: 16px;
+    }
+
+    /* ── Download button ─────────────────────────────────────────────────── */
+    .btn-download {
+      display: inline-flex;
+      align-items: center;
+      gap: 8px;
+      margin-top: 20px;
+      padding: 12px 24px;
+      background: linear-gradient(135deg, rgba(16,185,129,0.15), rgba(16,185,129,0.05));
+      border: 1px solid rgba(16,185,129,0.3);
+      border-radius: var(--radius);
+      color: var(--success);
+      font-size: 14px;
+      font-weight: 600;
+      font-family: inherit;
+      cursor: pointer;
+      text-decoration: none;
+      transition: all 0.2s;
+    }
+
+    .btn-download:hover {
+      background: rgba(16,185,129,0.2);
+      border-color: rgba(16,185,129,0.5);
+      transform: translateY(-1px);
+    }
+
+    /* ── Error toast ─────────────────────────────────────────────────────── */
+    .error-toast {
+      display: none;
+      background: rgba(239,68,68,0.1);
+      border: 1px solid rgba(239,68,68,0.3);
+      border-radius: var(--radius);
+      padding: 16px 20px;
+      margin-bottom: 20px;
+      color: #fca5a5;
+      font-size: 14px;
+    }
+
+    .error-toast.visible { display: flex; align-items: flex-start; gap: 12px; }
+    .error-toast .icon { font-size: 18px; flex-shrink: 0; margin-top: 1px; }
+
+    /* ── Divider ─────────────────────────────────────────────────────────── */
+    .divider {
+      height: 1px;
+      background: var(--border);
+      margin: 32px 0;
+    }
+
+    /* ── New generation button ───────────────────────────────────────────── */
+    .btn-reset {
+      display: inline-flex;
+      align-items: center;
+      gap: 8px;
+      padding: 10px 20px;
+      background: transparent;
+      border: 1px solid var(--border);
+      border-radius: var(--radius);
+      color: var(--text-secondary);
+      font-size: 13px;
+      font-weight: 500;
+      font-family: inherit;
+      cursor: pointer;
+      transition: all 0.2s;
+      margin-bottom: 28px;
+    }
+
+    .btn-reset:hover { border-color: var(--accent); color: var(--accent); }
+
+    /* ── Scrollbar ───────────────────────────────────────────────────────── */
+    ::-webkit-scrollbar { width: 6px; }
+    ::-webkit-scrollbar-track { background: var(--bg-base); }
+    ::-webkit-scrollbar-thumb { background: var(--border); border-radius: 3px; }
+    ::-webkit-scrollbar-thumb:hover { background: var(--accent); }
+  </style>
+</head>
+<body>
+<div class="page">
+
+  <!-- Header -->
+  <header>
+    <div class="logo">
+      <div class="logo-icon">🎨</div>
+      <span class="logo-text">WallVision</span>
+    </div>
+    <p>Upload your room photo and wallpaper pattern. Our AI agent will apply it to your walls with photorealistic precision.</p>
+  </header>
+
+  <!-- Error Toast -->
+  <div class="error-toast" id="errorToast">
+    <span class="icon">⚠️</span>
+    <span id="errorMessage">Something went wrong.</span>
+  </div>
+
+  <!-- Upload Section -->
+  <div class="section-label">Step 1 — Upload Images</div>
+  <div class="upload-grid">
+
+    <!-- Room Photo -->
+    <div class="upload-card" id="roomCard" onclick="document.getElementById('roomInput').click()">
+      <div class="upload-placeholder">
+        <div class="upload-icon">🛋️</div>
+        <div class="upload-title">Room Photo</div>
+        <div class="upload-subtitle">Drag & drop or click to upload<br/>JPG, PNG up to 20MB</div>
+      </div>
+      <div class="upload-preview" id="roomPreview">
+        <img id="roomPreviewImg" src="" alt="Room preview" />
+        <div class="preview-overlay"><span>Click to change</span></div>
+      </div>
+    </div>
+    <input type="file" id="roomInput" accept="image/*" />
+
+    <!-- Wallpaper Pattern -->
+    <div class="upload-card" id="wallpaperCard" onclick="document.getElementById('wallpaperInput').click()">
+      <div class="upload-placeholder">
+        <div class="upload-icon">🌿</div>
+        <div class="upload-title">Wallpaper Pattern</div>
+        <div class="upload-subtitle">Drag & drop or click to upload<br/>JPG, PNG up to 20MB</div>
+      </div>
+      <div class="upload-preview" id="wallpaperPreview">
+        <img id="wallpaperPreviewImg" src="" alt="Wallpaper preview" />
+        <div class="preview-overlay"><span>Click to change</span></div>
+      </div>
+    </div>
+    <input type="file" id="wallpaperInput" accept="image/*" />
+
+  </div>
+
+  <!-- Options -->
+  <div class="section-label" style="margin-top:0">Step 2 — Configure</div>
+  <div class="options-bar">
+    <div class="option-group">
+      <label for="providerSelect">AI Provider</label>
+      <select id="providerSelect">
+        <option value="openai">OpenAI (gpt-image-1)</option>
+        <option value="gemini">Gemini (mock)</option>
+      </select>
+    </div>
+    <div class="option-group">
+      <label for="iterRange">Max Iterations</label>
+      <input type="range" id="iterRange" min="1" max="3" value="2" />
+      <span class="range-value" id="iterValue">2</span>
+    </div>
+  </div>
+
+  <!-- Generate -->
+  <div class="section-label">Step 3 — Generate</div>
+  <button class="btn-generate" id="generateBtn" onclick="generate()" disabled>
+    <div class="btn-inner">
+      <div class="spinner" id="spinner"></div>
+      <span id="generateLabel">✨ Generate Visualization</span>
+    </div>
+  </button>
+
+  <!-- Progress -->
+  <div class="progress-section" id="progressSection">
+    <div class="progress-header">
+      <div class="progress-dot"></div>
+      <div>
+        <div class="progress-title" id="progressTitle">Sending images to AI...</div>
+        <div class="progress-subtitle" id="progressSubtitle">This may take 60–90 seconds. Please don't close the page.</div>
+      </div>
+    </div>
+    <div class="progress-steps">
+      <div class="progress-step" id="step1"></div>
+      <div class="progress-step" id="step2"></div>
+      <div class="progress-step" id="step3"></div>
+    </div>
+  </div>
+
+  <!-- Results -->
+  <div class="results-section" id="resultsSection">
+
+    <button class="btn-reset" onclick="resetUI()">← New Visualization</button>
+
+    <div class="results-title">
+      Visualization Result
+      <span class="badge" id="resultBadge">✓ Complete</span>
+    </div>
+
+    <!-- Before / After -->
+    <div class="comparison-grid">
+      <div class="compare-card">
+        <div class="compare-label">
+          <div class="dot original"></div> Original Room
+        </div>
+        <img class="compare-image" id="originalImg" src="" alt="Original room" />
+      </div>
+      <div class="compare-card">
+        <div class="compare-label">
+          <div class="dot result"></div> With Wallpaper Applied
+        </div>
+        <img class="compare-image" id="resultImg" src="" alt="Wallpaper applied result" />
+      </div>
+    </div>
+
+    <!-- Analysis -->
+    <div class="analysis-card">
+      <div class="analysis-header">
+        <div class="analysis-title-group">
+          <div class="title">AI Quality Analysis</div>
+          <div class="subtitle">Evaluated by GPT-4o Vision</div>
+        </div>
+        <div class="score-gauge">
+          <div class="gauge-ring">
+            <svg width="88" height="88" viewBox="0 0 88 88">
+              <circle class="gauge-bg" cx="44" cy="44" r="36"/>
+              <circle class="gauge-fill" id="gaugeFill" cx="44" cy="44" r="36"/>
+            </svg>
+            <div class="gauge-center">
+              <span class="gauge-score" id="gaugeScore">—</span>
+              <span class="gauge-max">/10</span>
+            </div>
+          </div>
+          <div class="score-label" id="scoreLabel" style="color: var(--text-muted)">Score</div>
+        </div>
+      </div>
+
+      <div class="meta-pills" id="metaPills"></div>
+
+      <div class="feedback-label">Detailed Feedback</div>
+      <div class="feedback-text" id="feedbackText">—</div>
+
+      <a class="btn-download" id="downloadBtn" href="#" download="wallpaper-visualization.png">
+        ⬇ Download Result Image
+      </a>
+    </div>
+
+  </div>
+
+</div>
+
+<script>
+  // ── API Config ─────────────────────────────────────────────────────────────
+  const API_BASE = 'http://localhost:8000';
+
+  // ── State ──────────────────────────────────────────────────────────────────
+  let roomFile = null;
+  let wallpaperFile = null;
+
+  // ── Iter range label ───────────────────────────────────────────────────────
+  document.getElementById('iterRange').addEventListener('input', e => {
+    document.getElementById('iterValue').textContent = e.target.value;
+  });
+
+  // ── Drag & Drop ────────────────────────────────────────────────────────────
+  function setupDrop(cardId, previewImgId, previewId, inputId, storeKey) {
+    const card = document.getElementById(cardId);
+    card.addEventListener('dragover', e => { e.preventDefault(); card.classList.add('drag-over'); });
+    card.addEventListener('dragleave', () => card.classList.remove('drag-over'));
+    card.addEventListener('drop', e => {
+      e.preventDefault();
+      card.classList.remove('drag-over');
+      const file = e.dataTransfer.files[0];
+      if (file && file.type.startsWith('image/')) handleFile(file, cardId, previewImgId, storeKey);
+    });
+    document.getElementById(inputId).addEventListener('change', e => {
+      const file = e.target.files[0];
+      if (file) handleFile(file, cardId, previewImgId, storeKey);
+    });
+  }
+
+  function handleFile(file, cardId, previewImgId, storeKey) {
+    if (storeKey === 'room') roomFile = file;
+    else wallpaperFile = file;
+
+    const card = document.getElementById(cardId);
+    const img = document.getElementById(previewImgId);
+    const reader = new FileReader();
+    reader.onload = e => {
+      img.src = e.target.result;
+      card.classList.add('has-image');
+    };
+    reader.readAsDataURL(file);
+    checkReady();
+  }
+
+  setupDrop('roomCard', 'roomPreviewImg', 'roomPreview', 'roomInput', 'room');
+  setupDrop('wallpaperCard', 'wallpaperPreviewImg', 'wallpaperPreview', 'wallpaperInput', 'wallpaper');
+
+  function checkReady() {
+    document.getElementById('generateBtn').disabled = !(roomFile && wallpaperFile);
+  }
+
+  // ── Progress animation ─────────────────────────────────────────────────────
+  const progressMessages = [
+    ['Uploading images...', 'Sending your photos to the server.'],
+    ['Generating visualization...', 'AI is applying the wallpaper to the wall surfaces.'],
+    ['Evaluating quality...', 'GPT-4o Vision is scoring the result for realism.'],
+  ];
+
+  let progressTimer = null;
+  let progressStep = 0;
+
+  function startProgress() {
+    progressStep = 0;
+    document.getElementById('step1').className = 'progress-step active';
+    document.getElementById('step2').className = 'progress-step';
+    document.getElementById('step3').className = 'progress-step';
+    updateProgressText(0);
+
+    progressTimer = setInterval(() => {
+      progressStep = Math.min(progressStep + 1, 2);
+      updateProgressText(progressStep);
+      for (let i = 0; i <= 2; i++) {
+        const el = document.getElementById(`step${i+1}`);
+        if (i < progressStep) el.className = 'progress-step done';
+        else if (i === progressStep) el.className = 'progress-step active';
+        else el.className = 'progress-step';
+      }
+    }, 30000);
+  }
+
+  function updateProgressText(idx) {
+    document.getElementById('progressTitle').textContent = progressMessages[idx][0];
+    document.getElementById('progressSubtitle').textContent = progressMessages[idx][1];
+  }
+
+  function stopProgress() {
+    clearInterval(progressTimer);
+    ['step1','step2','step3'].forEach(id => document.getElementById(id).className = 'progress-step done');
+  }
+
+  // ── Score gauge animation ──────────────────────────────────────────────────
+  function animateScore(score) {
+    const circumference = 226;
+    const pct = score / 10;
+    const offset = circumference * (1 - pct);
+
+    const fill = document.getElementById('gaugeFill');
+    let color;
+    if (score >= 8)      color = '#10b981';
+    else if (score >= 6) color = '#f59e0b';
+    else                 color = '#ef4444';
+
+    fill.style.stroke = color;
+    document.getElementById('gaugeScore').style.color = color;
+    document.getElementById('scoreLabel').style.color = color;
+
+    setTimeout(() => { fill.style.strokeDashoffset = offset; }, 100);
+
+    let current = 0;
+    const target = score;
+    const step = () => {
+      if (current < target) {
+        current++;
+        document.getElementById('gaugeScore').textContent = current;
+        document.getElementById('scoreLabel').textContent =
+          current >= 8 ? 'Excellent' : current >= 6 ? 'Good' : 'Needs Work';
+        setTimeout(step, 80);
+      }
+    };
+    step();
+  }
+
+  // ── Main generate ──────────────────────────────────────────────────────────
+  async function generate() {
+    if (!roomFile || !wallpaperFile) return;
+
+    hideError();
+
+    // UI: loading state
+    const btn = document.getElementById('generateBtn');
+    btn.disabled = true;
+    document.getElementById('spinner').style.display = 'block';
+    document.getElementById('generateLabel').textContent = 'Generating...';
+
+    document.getElementById('progressSection').classList.add('visible');
+    document.getElementById('resultsSection').classList.remove('visible');
+
+    startProgress();
+
+    // Show original room image in results (prefill)
+    document.getElementById('originalImg').src = document.getElementById('roomPreviewImg').src;
+
+    // Build form data
+    const formData = new FormData();
+    formData.append('room_image', roomFile, roomFile.name);
+    formData.append('wallpaper_image', wallpaperFile, wallpaperFile.name);
+    formData.append('max_iterations', document.getElementById('iterRange').value);
+    formData.append('provider', document.getElementById('providerSelect').value);
+
+    try {
+      const response = await fetch(`${API_BASE}/api/generate`, {
+        method: 'POST',
+        body: formData,
+      });
+
+      stopProgress();
+
+      if (!response.ok) {
+        const err = await response.json().catch(() => ({ detail: 'Unknown server error' }));
+        throw new Error(err.detail || `Server error ${response.status}`);
+      }
+
+      const data = await response.json();
+      showResults(data);
+
+    } catch (err) {
+      stopProgress();
+      showError(err.message || 'Failed to connect to the backend. Is the server running?');
+    } finally {
+      btn.disabled = false;
+      document.getElementById('spinner').style.display = 'none';
+      document.getElementById('generateLabel').textContent = '✨ Generate Visualization';
+      document.getElementById('progressSection').classList.remove('visible');
+    }
+  }
+
+  // ── Show results ───────────────────────────────────────────────────────────
+  function showResults(data) {
+    const outputUrl = `${API_BASE}${data.output_url}`;
+
+    // Result image
+    document.getElementById('resultImg').src = outputUrl;
+
+    // Download link
+    const dlBtn = document.getElementById('downloadBtn');
+    dlBtn.href = outputUrl;
+    dlBtn.download = 'wallvision-result.png';
+
+    // Score
+    animateScore(data.score || 0);
+
+    // Feedback
+    document.getElementById('feedbackText').textContent = data.feedback || 'No feedback available.';
+
+    // Meta pills
+    const pills = document.getElementById('metaPills');
+    pills.innerHTML = `
+      <span class="pill provider">🤖 ${(data.provider || 'unknown').toUpperCase()}</span>
+      <span class="pill iterations">🔄 ${data.iterations} iteration${data.iterations !== 1 ? 's' : ''}</span>
+    `;
+
+    // Show section
+    document.getElementById('resultsSection').classList.add('visible');
+    document.getElementById('resultsSection').scrollIntoView({ behavior: 'smooth', block: 'start' });
+  }
+
+  // ── Error handling ─────────────────────────────────────────────────────────
+  function showError(msg) {
+    const toast = document.getElementById('errorToast');
+    document.getElementById('errorMessage').textContent = msg;
+    toast.classList.add('visible');
+    toast.scrollIntoView({ behavior: 'smooth', block: 'nearest' });
+  }
+
+  function hideError() {
+    document.getElementById('errorToast').classList.remove('visible');
+  }
+
+  // ── Reset ──────────────────────────────────────────────────────────────────
+  function resetUI() {
+    roomFile = null;
+    wallpaperFile = null;
+    ['roomCard','wallpaperCard'].forEach(id => document.getElementById(id).classList.remove('has-image'));
+    document.getElementById('roomInput').value = '';
+    document.getElementById('wallpaperInput').value = '';
+    document.getElementById('resultsSection').classList.remove('visible');
+    document.getElementById('gaugeFill').style.strokeDashoffset = 226;
+    document.getElementById('gaugeScore').textContent = '—';
+    document.getElementById('scoreLabel').style.color = 'var(--text-muted)';
+    checkReady();
+    hideError();
+    window.scrollTo({ top: 0, behavior: 'smooth' });
+  }
+</script>
+</body>
+</html>
